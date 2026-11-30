@@ -223,7 +223,7 @@ export async function getCollectionProducts(slug: string): Promise<ProductCard[]
         }
         }
 
-        return [...byProduct.values()];
+        return [...byProduct.values()].sort((a, b) => menuRank(a.name) - menuRank(b.name));
     } catch {
         return demoProducts(slug);
     }
@@ -394,3 +394,4 @@ export async function getBundles(slugs: string[]): Promise<BundleOffer[]> {
         return demoBundles.filter(bundle => slugs.includes(bundle.slug));
     }
 }
+import { menuRank } from '../menu-priority';
