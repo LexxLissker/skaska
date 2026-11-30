@@ -161,7 +161,7 @@ export function normalizeOrder(order: RawOrder | null): Cart | null {
             productName: line.productVariant.product.name,
             productSlug: line.productVariant.product.slug,
             variantName: line.productVariant.name,
-            weight: line.productVariant.sku.endsWith('-1000') ? '1 кг' : '0.5 кг',
+            weight: line.productVariant.sku.startsWith('menu-v2-') ? line.productVariant.name.split(', ').pop()! : line.productVariant.sku.endsWith('-1000') ? '1 кг' : '0.5 кг',
             assetUrl: line.featuredAsset?.preview ?? null,
             variantLabel: buildVariantLabel(line.customFields ?? {}),
             options: line.customFields ?? {},

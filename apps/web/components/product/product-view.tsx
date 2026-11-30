@@ -197,7 +197,7 @@ export function ProductView({
                                                     : 'border-divider bg-transparent text-[#a5b8de]'
                                             }`}
                                     >
-                                        {option} г
+                                        {product.slug.startsWith('menu-v2-') ? product.variants.find(v=>v.weight===option)?.name.split(', ').pop() : option+' г'}
                                     </button>
                                 );
                             })}
@@ -240,7 +240,7 @@ export function ProductView({
                 {error && <p className="mb-2 text-[12.5px] text-red-400">{error}</p>}
 
                 {/* ── Б/Ж/У ─────────────────────────────────────────────────── */}
-                {bju && !isAddon && (
+                {bju && !isAddon && !product.slug.startsWith('menu-v2-') && (
                     <p className="mb-[14px] text-[12px] text-text/60">
                         Б/Ж/У на 100 г: {Math.round(bju.protein)} / {Math.round(bju.fat)} /{' '}
                         {Math.round(bju.carbs)} г · {Math.round(bju.kcal)} ккал
@@ -280,10 +280,10 @@ export function ProductView({
             <section className="px-[18px] pb-10 lg:px-7 lg:pb-7">
                 <h2 className="mb-1.5 mt-[14px] text-[16px] font-medium text-text/70">Описание</h2>
                 <p className="m-0 text-[14px] leading-relaxed opacity-80 text-pretty">
-                    {DESCRIPTION}
+                    {product.slug.startsWith('menu-v2-') ? product.description + (product.categoryCode === 'khanum' ? ' Фасовка: 1 рулет, 600–800 г.' : '') : DESCRIPTION}
                 </p>
 
-                {!isAddon && composition && (
+                {!isAddon && composition && !product.slug.startsWith('menu-v2-') && (
                     <>
                         <h2 className="mb-1.5 mt-[14px] text-[16px] font-medium text-text/70">
                             Состав

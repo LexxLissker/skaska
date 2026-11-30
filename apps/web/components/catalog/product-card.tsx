@@ -23,7 +23,8 @@ export function ProductCard({ product, href }: { product: ProductCardType; href:
     const buttonRef = useRef<HTMLButtonElement>(null);
 
     // У дополнений «Гастролавки» веса нет — обе цены совпадают.
-    const hasWeights = product.prices['500'] !== product.prices['1000'];
+    const hasWeights = !!product.variantIds['1000'] && product.prices['500'] !== product.prices['1000'];
+    const pieces = /^menu-v2-(khinkali|manty)-/.test(product.slug);
     const price = product.prices[weight] || product.prices['500'];
     const variantId = product.variantIds[weight] || product.variantIds['500'];
 
@@ -74,10 +75,11 @@ export function ProductCard({ product, href }: { product: ProductCardType; href:
                 <div className="-mr-1 flex min-w-0 items-center gap-1 lg:mr-0 lg:grid lg:grid-cols-2 lg:gap-2">
                     {hasWeights && (
                         <div className="shrink-0 lg:min-w-0 lg:w-full">
-                            <WeightToggle value={weight} onChange={setWeight} />
+                            <WeightToggle value={weight} onChange={setWeight} pieces={pieces} />
                         </div>
                     )}
 
+                    {product.slug.startsWith('menu-v2-khanum-') && <span>1 рулет</span>}
                     <button
                         ref={buttonRef}
                         type="button"
