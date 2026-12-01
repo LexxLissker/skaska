@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import './globals.css';
 import { BottomNav } from '@/components/chrome/bottom-nav';
+import { RouteMotion } from '@/components/chrome/route-motion';
 import { DesktopFooter } from '@/components/chrome/desktop-footer';
 import { PaletteShell } from '@/components/theme/palette-shell';
 import { getAccountSession } from '@/lib/account';
@@ -57,7 +58,8 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <html lang="ru" className="h-full antialiased">
             <body className="min-h-full">
                 <PaletteShell>
-                    <main className="flex-1 pb-16 lg:pb-0 lg:pt-[72px]">{children}</main>
+                    <main id="storefront-main" className="flex-1 pb-16 lg:pb-0 lg:pt-[72px]">{children}</main>
+                    <RouteMotion />
                     <DesktopFooter categories={categories} />
                     <BottomNav
                         cartQuantity={cart?.totalQuantity ?? 0}

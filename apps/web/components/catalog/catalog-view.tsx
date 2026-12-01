@@ -180,7 +180,7 @@ export function CatalogView({
                 </div>
 
                 {/* ── Контекстный баннер категории/подкатегории: всегда видим ── */}
-                <section className="relative mb-1 mt-2 h-[414px] w-full overflow-hidden
+                <section data-catalog-motion className="relative mb-1 mt-2 h-[414px] w-full overflow-hidden
                     lg:mx-8 lg:mb-6 lg:mt-1 lg:h-[340px] lg:w-auto lg:rounded-[20px]
                     lg:border lg:border-divider">
                     <ImagePlaceholder
@@ -210,7 +210,7 @@ export function CatalogView({
                 </section>
 
                 {/* ── Сетка товаров ──────────────────────────────────────────── */}
-                <section className="px-4 lg:px-8">
+                <section data-catalog-motion className="px-4 lg:px-8">
                     <p className="mb-3 text-sm text-text">Заказ от 1 500 ₽ за продукты. Вкусы можно комбинировать, доставка считается отдельно.</p>
                     {products.length === 0 ? (
                         <p className="py-10 text-center text-[13px] text-text/45">
