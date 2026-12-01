@@ -185,6 +185,7 @@ export function CatalogView({
                     lg:border lg:border-divider">
                     <ImagePlaceholder
                         src={contextAssetUrl}
+                        sizes="(min-width: 1280px) 1216px, 100vw"
                         alt={contextTitle}
                         className="h-full w-full"
                         placeholder={subcategory ? 'Фото/видео подкатегории' : 'Фото/видео категории'}

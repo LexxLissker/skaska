@@ -136,6 +136,8 @@ export function ProductView({
                 lg:border lg:border-divider">
                 <ImagePlaceholder
                     src={product.assetUrl}
+                    sizes="(min-width: 1024px) 600px, 100vw"
+                    preload
                     alt={product.name}
                     className="h-full w-full"
                     placeholder="Фото товара"

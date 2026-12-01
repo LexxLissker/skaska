@@ -111,6 +111,7 @@ export function CartView({ cart }: { cart: Cart | null }) {
                                             {line.assetUrl ? (
                                                 <ImagePlaceholder
                                                     src={line.assetUrl}
+                                                sizes="(min-width: 1024px) 96px, 64px"
                                                     alt={line.productName}
                                                     className="h-16 w-16 rounded-md lg:h-24 lg:w-24"
                                                 />

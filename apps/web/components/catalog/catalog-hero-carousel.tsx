@@ -21,6 +21,7 @@ export interface CatalogHeroSlide {
 export function CatalogHeroCarousel({ slides }: { slides: CatalogHeroSlide[] }) {
     const [activeIndex, setActiveIndex] = useState(0);
     const [paused, setPaused] = useState(false);
+    const [firstReady, setFirstReady] = useState(false);
     const touchStart = useRef<{ x: number; y: number } | null>(null);
 
     useEffect(() => {
@@ -85,12 +86,15 @@ export function CatalogHeroCarousel({ slides }: { slides: CatalogHeroSlide[] }) 
                             ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none
                             ${active ? 'z-[1] scale-100 opacity-100' : 'pointer-events-none scale-[1.025] opacity-0'}`}
                     >
-                        <ImagePlaceholder
+                        {(index === 0 || active || firstReady || !slides[0]?.assetUrl) && <ImagePlaceholder
                             src={slide.assetUrl}
+                            sizes="(min-width: 1280px) 1216px, 100vw"
+                            preload={index === 0}
+                            onReady={index === 0 ? () => setFirstReady(true) : undefined}
                             alt={slide.title}
                             className="h-full w-full"
                             placeholder="Фото/видео слайда"
-                        />
+                        />}
                         <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0

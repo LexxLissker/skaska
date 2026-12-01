@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 
 import { getBundles, getCategories, getCollectionProducts } from '@/lib/api/catalog';
-import { findSubcategory, subcategoryHref } from '@/lib/catalog-routes';
+import { findSubcategory, productHref, subcategoryHref } from '@/lib/catalog-routes';
 import { BUNDLES } from '@/lib/content';
 import { getProductRouteIndex } from '@/lib/product-routes.server';
 import { absoluteUrl, serializeJsonLd } from '@/lib/seo';
@@ -43,12 +43,13 @@ export async function CatalogPageContent({
     const [products, bundles, productRouteIndex] = await Promise.all([
         getCollectionProducts(subcategory?.slug ?? category.slug),
         getBundles(BUNDLES.map(bundle => bundle.slug)),
-        getProductRouteIndex(),
+        subcategory ? null : getProductRouteIndex(),
     ]);
     const productHrefs = Object.fromEntries(
         products.map(product => [
             product.slug,
-            productRouteIndex.get(product.slug)?.href ?? `/product/${product.slug}`,
+            subcategory ? productHref(category.slug, subcategory.slug, product.slug)
+                : productRouteIndex?.get(product.slug)?.href ?? `/product/${product.slug}`,
         ]),
     );
     const isCatalogRoot = !categorySlug && !subcategoryUrlSegment;

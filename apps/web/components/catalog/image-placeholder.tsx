@@ -1,3 +1,5 @@
+import Image from 'next/image';
+
 /**
  * Изображение товара или категории.
  *
@@ -10,18 +12,24 @@ export function ImagePlaceholder({
     alt,
     className = '',
     placeholder = 'Фото товара',
+    sizes = '(min-width: 1280px) 300px, (min-width: 1024px) 25vw, 50vw',
+    preload = false,
+    onReady,
 }: {
     src: string | null;
     alt: string;
     className?: string;
     placeholder?: string;
+    sizes?: string;
+    preload?: boolean;
+    onReady?: () => void;
 }) {
     if (src) {
         return (
-            // Ассеты отдаёт Vendure со своего домена; next/image потребовал бы
-            // прописывать его в remotePatterns на каждое окружение.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={src} alt={alt} className={`object-cover ${className}`} loading="lazy" />
+            <span className={`relative block overflow-hidden ${className}`}>
+                <Image src={src} alt={alt} fill sizes={sizes} preload={preload}
+                    className="object-cover" onLoad={onReady} onError={onReady} />
+            </span>
         );
     }
 
