@@ -210,6 +210,7 @@ export function CatalogView({
 
                 {/* ── Сетка товаров ──────────────────────────────────────────── */}
                 <section className="px-4 lg:px-8">
+                    <p className="mb-3 text-sm text-text">Заказ от 1 500 ₽ за продукты. Вкусы можно комбинировать, доставка считается отдельно.</p>
                     {products.length === 0 ? (
                         <p className="py-10 text-center text-[13px] text-text/45">
                             В этой подкатегории пока нет товаров

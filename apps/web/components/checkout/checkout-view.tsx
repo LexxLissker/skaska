@@ -65,7 +65,7 @@ export function CheckoutView({ initialCart }: { initialCart: Cart }) {
         });
     }
 
-    const ready = options?.zone != null && selectedRunId != null && isPhoneComplete(phone.digits);
+    const ready = cart.subTotal >= 150000 && options?.zone != null && selectedRunId != null && isPhoneComplete(phone.digits);
 
     function startPayment() {
         setError(null);
@@ -95,6 +95,11 @@ export function CheckoutView({ initialCart }: { initialCart: Cart }) {
     const deliveryCost = options?.zone?.cost ?? null;
     const total = cart.subTotal + (deliveryCost ?? 0);
     const positionCount = cart.lines.length;
+    if (cart.subTotal < 150000) return <section className="panel mx-auto my-8 max-w-lg p-6">
+        <h1>Минимальный заказ — 1 500 ₽ за продукты</h1>
+        <p>Добавьте ещё на {formatPrice(150000 - cart.subTotal)}. Доставка в минимум не входит.</p>
+        <a className="btn btn-primary" href="/">Вернуться в каталог</a>
+    </section>;
 
     return (
         <>

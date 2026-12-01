@@ -21,6 +21,8 @@ export function CartView({ cart }: { cart: Cart | null }) {
     const [promoError, setPromoError] = useState<string | null>(null);
 
     const isEmpty = !cart || cart.lines.length === 0;
+    const missing = Math.max(0, 150000 - (cart?.subTotal ?? 0));
+    const hint = 'До минимального заказа ещё ' + formatPrice(missing) + ' · Добавить товары';
     const positionCount = cart?.lines.length ?? 0;
     const appliedCode = cart?.couponCodes[0] ?? null;
     const discount = cart?.discounts.reduce((sum, d) => sum + d.amount, 0) ?? 0;
@@ -255,10 +257,10 @@ export function CartView({ cart }: { cart: Cart | null }) {
                             </div>
                         </section>
                         <Link
-                            href="/checkout"
+                            href={missing ? '/' : '/checkout'}
                             className="btn-cta hidden items-center justify-center lg:flex"
                         >
-                            Оформить заказ · {formatPrice(cart.subTotal)}
+                            {missing ? hint : 'Оформить заказ · ' + formatPrice(cart.subTotal)}
                         </Link>
                         <p className="hidden text-center text-[11.5px] leading-relaxed text-text/40 lg:block">
                             Стоимость доставки рассчитаем после выбора адреса
@@ -270,11 +272,11 @@ export function CartView({ cart }: { cart: Cart | null }) {
             {/* ── Липкий подвал ─────────────────────────────────────────────── */}
             <div className="fixed bottom-16 z-30 w-full max-w-[412px] border-t border-divider bg-bg px-[18px] pb-[18px] pt-[14px] lg:hidden">
                 <Link
-                    href="/checkout"
+                    href={missing ? '/' : '/checkout'}
                     aria-disabled={isEmpty}
                     className={`btn-cta flex items-center justify-center ${isEmpty ? 'is-disabled' : ''}`}
                 >
-                    {isEmpty ? 'Корзина пуста' : `Оформить заказ · ${formatPrice(cart.subTotal)}`}
+                    {isEmpty ? 'Корзина пуста' : missing ? hint : `Оформить заказ · ${formatPrice(cart.subTotal)}`}
                 </Link>
             </div>
 
