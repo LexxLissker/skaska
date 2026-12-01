@@ -13,49 +13,40 @@ export interface SearchHit {
 }
 
 const SEARCH_QUERY = /* GraphQL */ `
-    query SearchProducts($term: String!) {
-        search(input: { term: $term, groupByProduct: true, take: 8 }) {
+    query SearchProducts($filters: [ProductFilterParameter!]!) {
+        products(options: { filter: { _and: $filters }, take: 8 }) {
             items {
-                productName
+                name
                 slug
-                priceWithTax {
-                    ... on PriceRange {
-                        min
-                    }
-                    ... on SinglePrice {
-                        value
-                    }
-                }
+                variants { priceWithTax }
             }
         }
     }
 `;
 
 export async function searchProducts(term: string): Promise<SearchHit[]> {
+    term = term.trim().slice(0, 120);
+    if (term.length < 2) return [];
     let hits: Array<Omit<SearchHit, 'href'>>;
 
     if (isDemoStorefront) {
         hits = demoSearch(term);
     } else {
-        try {
             const data = await shopApi<{
-                search: {
+                products: {
                     items: Array<{
-                        productName: string;
+                        name: string;
                         slug: string;
-                        priceWithTax: { min?: number; value?: number };
+                        variants: { priceWithTax: number }[];
                     }>;
                 };
-            }>(SEARCH_QUERY, { term }, { revalidate: 30 });
+            }>(SEARCH_QUERY, { filters: term.split(/\s+/u).map(word => ({ name: { contains: word } })) }, { revalidate: 30 });
 
-            hits = data.search.items.map(item => ({
-                name: item.productName,
+            hits = data.products.items.filter(item => item.variants.length).map(item => ({
+                name: item.name,
                 slug: item.slug,
-                price: item.priceWithTax.min ?? item.priceWithTax.value ?? 0,
+                price: Math.min(...item.variants.map(v => v.priceWithTax)),
             }));
-        } catch {
-            hits = demoSearch(term);
-        }
     }
 
     if (hits.length === 0) return [];

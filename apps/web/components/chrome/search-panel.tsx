@@ -11,6 +11,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
     const [query, setQuery] = useState('');
     const [hits, setHits] = useState<SearchHit[]>([]);
     const [pending, setPending] = useState(false);
+    const [failed, setFailed] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
@@ -19,6 +20,9 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
 
     useEffect(() => {
         const term = query.trim();
+        let current = true;
+        setFailed(false);
+        setHits([]);
         if (term.length < 2) {
             setHits([]);
             return;
@@ -27,13 +31,16 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
         setPending(true);
         const timer = setTimeout(async () => {
             try {
-                setHits(await searchProducts(term));
+                const results = await searchProducts(term);
+                if (current) setHits(results);
+            } catch {
+                if (current) setFailed(true);
             } finally {
-                setPending(false);
+                if (current) setPending(false);
             }
         }, 250);
 
-        return () => clearTimeout(timer);
+        return () => { current = false; clearTimeout(timer); };
     }, [query]);
 
     return (
@@ -67,7 +74,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
                     )}
                     {!pending && hits.length === 0 && (
                         <p className="py-3 text-center text-[13px] text-text/45">
-                            Ничего не нашлось
+                            {failed ? 'Поиск временно недоступен. Попробуйте ещё раз.' : 'Ничего не нашлось'}
                         </p>
                     )}
                     <ul className="flex flex-col gap-1">
