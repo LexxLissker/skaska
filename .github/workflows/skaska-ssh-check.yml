@@ -1,0 +1,49 @@
+name: Skaska - SSH check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: production
+    steps:
+      - name: Verify the restricted SSH key
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_HOST_KEY: ${{ vars.DEPLOY_SSH_HOST_KEY }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_SSH_KEY:?Missing production secret DEPLOY_SSH_KEY}"
+          : "${DEPLOY_SSH_HOST_KEY:?Missing production variable DEPLOY_SSH_HOST_KEY}"
+          if [[ "$DEPLOY_SSH_HOST_KEY" == *$'\n'* || "$DEPLOY_SSH_HOST_KEY" == *$'\r'* ]]; then
+            echo 'DEPLOY_SSH_HOST_KEY must be a single known_hosts line.' >&2
+            exit 1
+          fi
+          read -r host key_type key extra <<< "$DEPLOY_SSH_HOST_KEY"
+          if [[ ! "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ || "$key_type" != ssh-ed25519 || ! "$key" =~ ^[A-Za-z0-9+/=]+$ || -n "$extra" ]]; then
+            echo 'Expected DEPLOY_SSH_HOST_KEY format: host ssh-ed25519 public-key' >&2
+            exit 1
+          fi
+
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -f -- "$ssh_dir/id" "$ssh_dir/known_hosts"; rmdir -- "$ssh_dir"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/id"
+          unset DEPLOY_SSH_KEY
+          printf '%s %s %s\n' "$host" "$key_type" "$key" > "$ssh_dir/known_hosts"
+
+          result=$(ssh -T -i "$ssh_dir/id" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=15 "deploy@$host" check)
+          if [[ "$result" != SKASKA_SSH_OK ]]; then
+            echo 'SSH connected, but the server did not return the expected check marker.' >&2
+            exit 1
+          fi
+          echo SKASKA_SSH_OK
