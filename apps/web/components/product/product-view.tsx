@@ -81,6 +81,14 @@ export function ProductView({
     // Состав собирается из выбранных опций: мука, начинка, жир, краситель.
     const composition = useMemo(() => {
         const flour = choiceOf('dough')?.ingredient;
+        const recipe = configurator.recipe;
+        if (recipe) {
+            const dye = choiceOf('color')?.ingredient;
+            const fat = choiceOf('fat')?.ingredient;
+            const dough = [flour ?? recipe.dough[0], ...recipe.dough.slice(1), dye].filter(Boolean);
+            const filling = [...new Set([...recipe.filling, fat].filter(Boolean))];
+            return { dough: dough.join(', '), filling: filling.join(', ') };
+        }
         if (!flour) return null;
 
         const texture = choiceOf('texture')?.ingredient ?? '';
@@ -91,6 +99,9 @@ export function ProductView({
         return `${flour.charAt(0).toUpperCase()}${flour.slice(1)}, вода, начинка (${inside}), соль, специи.`;
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [configurator, options]);
+
+    const formatBju = (value: number) =>
+        configurator.recipe ? value.toLocaleString('ru-RU', { maximumFractionDigits: 1 }) : Math.round(value);
 
     function handleAdd() {
         setError(null);
@@ -223,8 +234,8 @@ export function ProductView({
                 {/* ── Б/Ж/У ─────────────────────────────────────────────────── */}
                 {bju && (
                     <p className="mb-[14px] text-[12px] text-text/60">
-                        Б/Ж/У на 100 г: {Math.round(bju.protein)} / {Math.round(bju.fat)} /{' '}
-                        {Math.round(bju.carbs)} г · {Math.round(bju.kcal)} ккал
+                        Б/Ж/У на 100 г{configurator.recipe ? ' (примерно)' : ''}: {formatBju(bju.protein)} / {formatBju(bju.fat)} /{' '}
+                        {formatBju(bju.carbs)} г · {Math.round(bju.kcal)} ккал
                     </p>
                 )}
             </div>
@@ -269,7 +280,15 @@ export function ProductView({
                         <h2 className="mb-1.5 mt-[14px] text-[16px] font-medium text-text/70">
                             Состав
                         </h2>
-                        <p className="m-0 text-[14px] leading-relaxed opacity-80">{composition}</p>
+                        <p className="m-0 text-[14px] leading-relaxed opacity-80">
+                            {typeof composition === 'string' ? composition : (
+                                <>
+                                    <strong>Тесто.</strong> {composition.dough}.
+                                    <br />
+                                    <strong>Начинка.</strong> {composition.filling}.
+                                </>
+                            )}
+                        </p>
                     </>
                 )}
             </section>

@@ -9,6 +9,7 @@ import {
     OptionGroupCode,
     toMinorUnits,
 } from '../../../data/catalog-data';
+import { RECIPES_BY_SLUG, RECIPE_DOUGH } from '../../../data/product-recipes';
 
 @Resolver()
 export class ConfiguratorResolver {
@@ -22,24 +23,35 @@ export class ConfiguratorResolver {
         @Ctx() ctx: RequestContext,
         @Args() args: { productId?: ID },
     ) {
-        const groups = (Object.keys(OPTION_GROUPS) as OptionGroupCode[]).map(code => {
+        const product = args.productId == null
+            ? undefined
+            : await this.productService.findOne(ctx, args.productId);
+        const recipe = product ? RECIPES_BY_SLUG.get(product.slug) : undefined;
+        const groupCodes = (Object.keys(OPTION_GROUPS) as OptionGroupCode[])
+            .filter(code => !recipe || recipe.meat || (code !== 'fat' && code !== 'texture'));
+        const groups = groupCodes.map(code => {
             const group = OPTION_GROUPS[code];
             return {
                 code: group.code,
                 label: group.label,
-                choices: group.choices.map(choice => ({
-                    id: choice.id,
-                    label: choice.label,
-                    delta: toMinorUnits(choice.delta),
-                    hint: choice.hint,
-                    ingredient: choice.ingredient,
-                    bju: {
-                        protein: choice.bju.p,
-                        fat: choice.bju.f,
-                        carbs: choice.bju.c,
-                        kcal: choice.bju.k,
-                    },
-                })),
+                choices: group.choices.map(choice => {
+                    const defaultFilling = recipe && code === 'fat' && choice.id === 'broth';
+                    return {
+                        id: choice.id,
+                        label: defaultFilling ? 'По рецепту' : choice.label,
+                        delta: toMinorUnits(choice.delta),
+                        hint: defaultFilling
+                            ? 'Базовая начинка по составу карточки.'
+                            : choice.hint,
+                        ingredient: defaultFilling ? '' : choice.ingredient,
+                        bju: {
+                            protein: choice.bju.p,
+                            fat: choice.bju.f,
+                            carbs: choice.bju.c,
+                            kcal: choice.bju.k,
+                        },
+                    };
+                }),
             };
         });
 
@@ -47,11 +59,10 @@ export class ConfiguratorResolver {
             return { groups, baseBju: null, addons: [] };
         }
 
-        const product = await this.productService.findOne(ctx, args.productId);
         const categoryCode = (product?.customFields as any)?.categoryCode ?? '';
         const productName = product?.name ?? '';
 
-        const base = BASE_BJU[categoryCode];
+        const base = recipe?.bju ?? BASE_BJU[categoryCode];
         const addonIds = getRelevantAddonIds(categoryCode, productName);
 
         // Дополнения — обычные товары «Гастролавки». Отдаём вместе с id варианта,
@@ -60,6 +71,10 @@ export class ConfiguratorResolver {
 
         return {
             groups,
+            recipe: recipe ? {
+                dough: RECIPE_DOUGH[recipe.categoryId].map(([name]) => name),
+                filling: recipe.fillingIngredients.map(([name]) => name),
+            } : null,
             baseBju: base
                 ? { protein: base.p, fat: base.f, carbs: base.c, kcal: base.k }
                 : null,

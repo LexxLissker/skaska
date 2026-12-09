@@ -23,9 +23,11 @@ import {
     BUNDLES,
     CATEGORIES,
     FILLINGS,
+    ProductDef,
     toMinorUnits,
     WEIGHT_OPTIONS,
 } from '../data/catalog-data';
+import { PRODUCT_RECIPES, RECIPES_BY_SLUG } from '../data/product-recipes';
 
 /** Латинизация для slug-ов: Vendure требует уникальный ASCII-slug. */
 function slugify(input: string): string {
@@ -57,8 +59,6 @@ export async function seedCatalog(app: INestApplicationContext, ctx: RequestCont
     const collectionService = app.get(CollectionService);
     const productService = app.get(ProductService);
     const productVariantService = app.get(ProductVariantService);
-    const optionGroupService = app.get(ProductOptionGroupService);
-    const optionService = app.get(ProductOptionService);
     const taxCategoryService = app.get(TaxCategoryService);
 
     const taxCategories = await taxCategoryService.findAll(ctx, {});
@@ -72,72 +72,7 @@ export async function seedCatalog(app: INestApplicationContext, ctx: RequestCont
     let created = 0;
 
     for (const def of products) {
-        const category = CATEGORIES.find(c => c.id === def.categoryId)!;
-        // Начинки в прототипе одинаковы для всех категорий и не привязаны к
-        // подкатегориям, поэтому раскладываем их по кругу. Это заглушка:
-        // реальную раскладку задаёт владелец каталога в админке.
-        const subIndex = FILLINGS.indexOf(def.filling as any) % category.subs.length;
-
-        const facetValueIds = [
-            refs.category.get(def.categoryId),
-            refs.subcategory.get(`${def.categoryId}:${subIndex}`),
-            refs.filling.get(def.filling),
-        ].filter((id): id is ID => id != null);
-
-        const product = await productService.create(ctx, {
-            facetValueIds,
-            translations: [
-                {
-                    languageCode: LanguageCode.ru,
-                    name: def.name,
-                    slug: def.slug,
-                    description: category.desc,
-                },
-            ],
-            customFields: { categoryCode: def.categoryId, filling: def.filling },
-        });
-
-        // Вариантами остаётся только вес — остальные опции живут
-        // как custom fields на позиции заказа (см. ProductConfiguratorPlugin).
-        const group = await optionGroupService.create(ctx, {
-            code: `${def.slug}-weight`,
-            translations: [{ languageCode: LanguageCode.ru, name: 'Вес' }],
-        });
-
-        const optionIds: Record<string, ID> = {};
-        for (const weight of WEIGHT_OPTIONS) {
-            const option = await optionService.create(ctx, group.id, {
-                code: `${def.slug}-${weight.id}`,
-                translations: [{ languageCode: LanguageCode.ru, name: weight.label }],
-            });
-            optionIds[weight.id] = option.id;
-        }
-
-        await productService.addOptionGroupToProduct(ctx, product.id, group.id);
-
-        await productVariantService.create(ctx, [
-            {
-                productId: product.id,
-                sku: `${def.slug}-500`,
-                price: toMinorUnits(def.price500),
-                taxCategoryId,
-                optionIds: [optionIds['500']],
-                stockOnHand: 100,
-                trackInventory: GlobalFlag.FALSE,
-                translations: [{ languageCode: LanguageCode.ru, name: `${def.name}, 0.5 кг` }],
-            },
-            {
-                productId: product.id,
-                sku: `${def.slug}-1000`,
-                price: toMinorUnits(def.price1000),
-                taxCategoryId,
-                optionIds: [optionIds['1000']],
-                stockOnHand: 100,
-                trackInventory: GlobalFlag.FALSE,
-                translations: [{ languageCode: LanguageCode.ru, name: `${def.name}, 1 кг` }],
-            },
-        ]);
-
+        await upsertCatalogProduct(app, ctx, refs, def, taxCategoryId);
         created++;
         if (created % 20 === 0) console.log(`    … ${created}/${products.length} товаров`);
     }
@@ -213,6 +148,134 @@ export async function seedCatalog(app: INestApplicationContext, ctx: RequestCont
     console.log(`  ✓ товаров: ${products.length} + ${ADDONS.length} дополнений + ${BUNDLES.length} набора`);
 }
 
+export async function upsertCatalogProduct(
+    app: INestApplicationContext,
+    ctx: RequestContext,
+    refs: FacetValueRefs,
+    def: ProductDef,
+    taxCategoryId: ID,
+): Promise<void> {
+    const productService = app.get(ProductService);
+    const productVariantService = app.get(ProductVariantService);
+    const optionGroupService = app.get(ProductOptionGroupService);
+    const optionService = app.get(ProductOptionService);
+    const category = CATEGORIES.find(c => c.id === def.categoryId)!;
+
+    const facetValueIds = [
+        refs.category.get(def.categoryId),
+        refs.subcategory.get(`${def.categoryId}:${def.subcategory}`),
+        refs.filling.get(def.filling),
+    ].filter((id): id is ID => id != null);
+
+    const recipe = RECIPES_BY_SLUG.get(def.slug);
+    const input = {
+        facetValueIds,
+        translations: [
+            {
+                languageCode: LanguageCode.ru,
+                name: def.name,
+                slug: def.slug,
+                description: recipe ? 'Замороженный полуфабрикат ручной лепки.' : category.desc,
+            },
+        ],
+        customFields: { categoryCode: def.categoryId, filling: def.filling },
+    };
+    const existing = await productService.findOneBySlug(ctx, def.slug);
+    if (existing) {
+        if ((existing.customFields as { categoryCode?: string }).categoryCode !== def.categoryId) {
+            throw new Error(`Карточка ${def.slug} уже используется другой категорией.`);
+        }
+        await productService.update(ctx, { ...input, id: existing.id, enabled: true });
+        const variants = await productVariantService.findAll(ctx, {
+            filter: { sku: { in: [`${def.slug}-500`, `${def.slug}-1000`] } },
+            take: 2,
+        });
+        await productVariantService.update(ctx, variants.items.map(variant => ({
+            id: variant.id,
+            translations: [{
+                languageCode: LanguageCode.ru,
+                name: `${def.name}, ${variant.sku.endsWith('-1000') ? '1 кг' : '0.5 кг'}`,
+            }],
+        })));
+        return;
+    }
+    const product = await productService.create(ctx, input);
+
+    // Вариантами остаётся только вес — остальные опции живут
+    // как custom fields на позиции заказа (см. ProductConfiguratorPlugin).
+    const group = await optionGroupService.create(ctx, {
+        code: `${def.slug}-weight`,
+        translations: [{ languageCode: LanguageCode.ru, name: 'Вес' }],
+    });
+
+    const optionIds: Record<string, ID> = {};
+    for (const weight of WEIGHT_OPTIONS) {
+        const option = await optionService.create(ctx, group.id, {
+            code: `${def.slug}-${weight.id}`,
+            translations: [{ languageCode: LanguageCode.ru, name: weight.label }],
+        });
+        optionIds[weight.id] = option.id;
+    }
+
+    await productService.addOptionGroupToProduct(ctx, product.id, group.id);
+
+    await productVariantService.create(ctx, [
+        {
+            productId: product.id,
+            sku: `${def.slug}-500`,
+            price: toMinorUnits(def.price500),
+            taxCategoryId,
+            optionIds: [optionIds['500']],
+            stockOnHand: 100,
+            trackInventory: GlobalFlag.FALSE,
+            translations: [{ languageCode: LanguageCode.ru, name: `${def.name}, 0.5 кг` }],
+        },
+        {
+            productId: product.id,
+            sku: `${def.slug}-1000`,
+            price: toMinorUnits(def.price1000),
+            taxCategoryId,
+            optionIds: [optionIds['1000']],
+            stockOnHand: 100,
+            trackInventory: GlobalFlag.FALSE,
+            translations: [{ languageCode: LanguageCode.ru, name: `${def.name}, 1 кг` }],
+        },
+    ]);
+}
+
+export async function readCatalogFacetRefs(
+    app: INestApplicationContext,
+    ctx: RequestContext,
+): Promise<FacetValueRefs> {
+    const facetService = app.get(FacetService);
+    const facetValueService = app.get(FacetValueService);
+    const category = await facetService.findByCode(ctx, 'category', LanguageCode.ru);
+    const subcategory = await facetService.findByCode(ctx, 'subcategory', LanguageCode.ru);
+    const filling = await facetService.findByCode(ctx, 'filling', LanguageCode.ru);
+    if (!category || !subcategory || !filling) {
+        throw new Error('В базе отсутствуют фасеты каталога. Сначала заполните пустую базу.');
+    }
+
+    const categories = await facetValueService.findByFacetId(ctx, category.id);
+    const subcategories = await facetValueService.findByFacetId(ctx, subcategory.id);
+    const fillings = await facetValueService.findByFacetId(ctx, filling.id);
+    const refs: FacetValueRefs = {
+        category: new Map(categories.map(value => [value.code, value.id])),
+        subcategory: new Map(subcategories.map(value => [value.code.replace('-sub-', ':'), value.id])),
+        filling: new Map(fillings.map(value => [value.name, value.id])),
+    };
+    for (const name of new Set(PRODUCT_RECIPES.map(recipe => recipe.filling))) {
+        if (refs.filling.has(name)) continue;
+        const value = await facetValueService.create(ctx, filling, {
+            facetId: filling.id,
+            code: slugify(name),
+            translations: [{ languageCode: LanguageCode.ru, name }],
+        });
+        refs.filling.set(name, value.id);
+    }
+    return refs;
+}
+
 async function seedFacets(
     ctx: RequestContext,
     facetService: FacetService,
@@ -256,7 +319,7 @@ async function seedFacets(
         }
     }
 
-    for (const filling of FILLINGS) {
+    for (const filling of new Set([...FILLINGS, ...PRODUCT_RECIPES.map(recipe => recipe.filling)])) {
         const value = await facetValueService.create(ctx, fillingFacet, {
             facetId: fillingFacet.id,
             code: slugify(filling),

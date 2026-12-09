@@ -138,6 +138,14 @@ const PRODUCTS_QUERY = /* GraphQL */ `
  * переключается прямо на ней. Артикул оканчивается на `-500` / `-1000`,
  * по нему и различаем варианты.
  */
+const PRODUCT_IMAGES: Readonly<Record<string, string>> = {
+    'pelmeni-0': '/products/pelmeni-0.png',
+};
+
+function productImage(slug: string): string | null {
+    return PRODUCT_IMAGES[slug] ?? null;
+}
+
 export async function getCollectionProducts(slug: string): Promise<ProductCard[]> {
     const data = await shopApi<{
         collection: {
@@ -170,7 +178,7 @@ export async function getCollectionProducts(slug: string): Promise<ProductCard[]
                 id: p.id,
                 name: p.name,
                 slug: p.slug,
-                assetUrl: p.featuredAsset?.preview ?? null,
+                assetUrl: p.featuredAsset?.preview ?? productImage(p.slug),
                 prices: { '500': 0, '1000': 0 },
                 variantIds: { '500': '', '1000': '' },
             };
@@ -234,7 +242,7 @@ export async function getProduct(slug: string): Promise<ProductDetail | null> {
         name: data.product.name,
         slug: data.product.slug,
         description: data.product.description,
-        assetUrl: data.product.featuredAsset?.preview ?? null,
+        assetUrl: data.product.featuredAsset?.preview ?? productImage(data.product.slug),
         categoryCode: data.product.customFields?.categoryCode ?? null,
         variants: data.product.variants.map(v => ({
             id: v.id,
@@ -265,6 +273,10 @@ const CONFIGURATOR_QUERY = /* GraphQL */ `
                     }
                 }
             }
+            recipe {
+                dough
+                filling
+            }
             baseBju {
                 protein
                 fat
@@ -283,6 +295,7 @@ const CONFIGURATOR_QUERY = /* GraphQL */ `
 
 export interface ConfiguratorData {
     groups: OptionGroup[];
+    recipe: { dough: string[]; filling: string[] } | null;
     baseBju: { protein: number; fat: number; carbs: number; kcal: number } | null;
     addons: Addon[];
 }
