@@ -1,3 +1,5 @@
+import { PRODUCT_RECIPES, RECIPE_CATEGORIES } from './product-recipes';
+
 /**
  * Данные каталога, перенесённые из дизайн-прототипа
  * (`docs/design/Заморозка PWA.dc.html`).
@@ -118,6 +120,7 @@ export interface ProductDef {
     name: string;
     categoryId: string;
     filling: string;
+    subcategory: number;
     /** Цена за 0.5 кг, рубли. */
     price500: number;
     /** Цена за 1 кг, рубли. */
@@ -125,13 +128,23 @@ export interface ProductDef {
 }
 
 /**
- * Товары каталога: по одному на каждую пару «категория × начинка».
- * Формула цены сохранена из прототипа, чтобы каталог совпадал с макетами.
+ * Рецептурные карточки для четырёх категорий. Остальные используют данные прототипа.
  */
 export function buildProducts(): ProductDef[] {
     const products: ProductDef[] = [];
     for (const cat of CATEGORIES) {
         if (cat.id === ADDON_CATEGORY_ID) continue;
+        if (RECIPE_CATEGORIES.some(code => code === cat.id)) {
+            for (const recipe of PRODUCT_RECIPES.filter(item => item.categoryId === cat.id)) {
+                const { slug, name, categoryId, filling, subcategory, priceIndex } = recipe;
+                const price500 = 350 + ((priceIndex * 67) % 900);
+                products.push({
+                    slug, name, categoryId, filling, subcategory, price500,
+                    price1000: Math.round((price500 * 1.85) / 10) * 10,
+                });
+            }
+            continue;
+        }
         FILLINGS.forEach((filling, i) => {
             const price500 = 350 + ((i * 67) % 900);
             products.push({
@@ -139,6 +152,7 @@ export function buildProducts(): ProductDef[] {
                 name: `${cat.name}, ${filling}`,
                 categoryId: cat.id,
                 filling,
+                subcategory: i % cat.subs.length,
                 price500,
                 price1000: Math.round((price500 * 1.85) / 10) * 10,
             });

@@ -265,6 +265,10 @@ const CONFIGURATOR_QUERY = /* GraphQL */ `
                     }
                 }
             }
+            recipe {
+                dough
+                filling
+            }
             baseBju {
                 protein
                 fat
@@ -283,6 +287,7 @@ const CONFIGURATOR_QUERY = /* GraphQL */ `
 
 export interface ConfiguratorData {
     groups: OptionGroup[];
+    recipe: { dough: string[]; filling: string[] } | null;
     baseBju: { protein: number; fat: number; carbs: number; kcal: number } | null;
     addons: Addon[];
 }

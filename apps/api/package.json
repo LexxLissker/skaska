@@ -12,6 +12,7 @@
     "start": "node ./dist/index.js",
     "start:worker": "node ./dist/index-worker.js",
     "seed": "ts-node ./src/seed/seed.ts",
+    "catalog:update-recipes": "ts-node ./src/seed/update-recipe-catalog.ts",
     "migration:generate": "ts-node ./src/migration.ts generate",
     "migration:run": "ts-node ./src/migration.ts run",
     "migration:revert": "ts-node ./src/migration.ts revert"

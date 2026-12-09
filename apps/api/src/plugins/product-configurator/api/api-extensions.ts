@@ -38,9 +38,15 @@ export const shopApiExtensions = gql`
         productVariantId: ID
     }
 
+    type ConfiguratorRecipe {
+        dough: [String!]!
+        filling: [String!]!
+    }
+
     type ProductConfigurator {
         groups: [ConfiguratorGroup!]!
-        "Базовые БЖУ на 100 г для категории товара"
+        recipe: ConfiguratorRecipe
+        "Базовые БЖУ на 100 г товара либо категории"
         baseBju: ConfiguratorBju
         "Дополнения для блока «С чем подать?»"
         addons: [ConfiguratorAddon!]!
