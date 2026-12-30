@@ -12,6 +12,12 @@ node_modules
 # Секреты и локальные настройки
 .env
 .env.*
+**/.env
+**/.env.*
+backups/
+deploy/backups/
+**/*.dump
+**/*.sql.gz
 !.env.example
 **/.env.local
 

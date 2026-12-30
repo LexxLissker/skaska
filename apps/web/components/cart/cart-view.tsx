@@ -21,6 +21,9 @@ export function CartView({ cart }: { cart: Cart | null }) {
     const [promoError, setPromoError] = useState<string | null>(null);
 
     const isEmpty = !cart || cart.lines.length === 0;
+    const missing = Math.max(0, 150000 - (cart?.subTotal ?? 0));
+    const hint = 'До минимального заказа ещё ' + formatPrice(missing) + ' · Добавить товары';
+    const positionCount = cart?.lines.length ?? 0;
     const appliedCode = cart?.couponCodes[0] ?? null;
     const discount = cart?.discounts.reduce((sum, d) => sum + d.amount, 0) ?? 0;
 
@@ -54,7 +57,8 @@ export function CartView({ cart }: { cart: Cart | null }) {
 
     return (
         <>
-            <header className="flex items-center gap-3 px-[18px] pb-[18px] pt-4">
+            <header className="flex items-center gap-3 px-[18px] pb-[18px] pt-4 lg:mx-auto lg:w-full
+                lg:max-w-[1200px] lg:px-8 lg:pb-6 lg:pt-8">
                 <button
                     type="button"
                     onClick={() => router.back()}
@@ -76,12 +80,14 @@ export function CartView({ cart }: { cart: Cart | null }) {
                         <path d="M15 5l-7 7 7 7" />
                     </svg>
                 </button>
-                <h2 className="m-0 text-[21px] font-medium text-text">Корзина</h2>
+                <h2 className="m-0 text-[21px] font-medium text-text lg:text-[32px]">Корзина</h2>
             </header>
 
-            <div className={`flex flex-col gap-[14px] px-[18px] pb-[18px] ${pending ? 'opacity-60' : ''}`}>
+            <div className={`flex flex-col gap-[14px] px-[18px] pb-[18px]
+                lg:mx-auto lg:grid lg:w-full lg:max-w-[1200px] lg:grid-cols-[minmax(0,1fr)_380px]
+                lg:items-start lg:gap-6 lg:px-8 lg:pb-16 ${pending ? 'opacity-60' : ''}`}>
                 {/* ── Позиции ───────────────────────────────────────────────── */}
-                <section className="panel p-4">
+                <section className={`panel p-4 lg:p-6 ${isEmpty ? 'lg:col-span-2' : ''}`}>
                     {isEmpty ? (
                         <>
                             <p className="mb-1.5 text-[14.5px] font-medium text-text">Корзина пуста</p>
@@ -92,32 +98,40 @@ export function CartView({ cart }: { cart: Cart | null }) {
                     ) : (
                         <>
                             <p className="mb-1 text-[14.5px] font-medium text-text">
-                                {cart.totalQuantity}{' '}
-                                {pluralRu(cart.totalQuantity, 'товар', 'товара', 'товаров')}
+                                {positionCount}{' '}
+                                {pluralRu(positionCount, 'товар', 'товара', 'товаров')}
                             </p>
                             <ul className="flex flex-col">
                                 {cart.lines.map(line => (
                                     <li
                                         key={line.id}
-                                        className="flex items-start gap-3 border-b border-divider py-[14px] last:border-0"
+                                        className="flex items-start gap-3 border-b border-divider py-[14px] last:border-0 lg:gap-4 lg:py-5"
                                     >
-                                        <Link
-                                            href={`/product/${line.productSlug}`}
-                                            className="shrink-0"
-                                        >
-                                            <ImagePlaceholder
-                                                src={line.assetUrl}
-                                                alt={line.productName}
-                                                className="h-16 w-16 rounded-md"
-                                            />
-                                        </Link>
+                                        <div className="shrink-0">
+                                            {line.assetUrl ? (
+                                                <ImagePlaceholder
+                                                    src={line.assetUrl}
+                                                sizes="(min-width: 1024px) 96px, 64px"
+                                                    alt={line.productName}
+                                                    className="h-16 w-16 rounded-md lg:h-24 lg:w-24"
+                                                />
+                                            ) : (
+                                                <div
+                                                    className="flex h-16 w-16 items-center justify-center rounded-md
+                                                        border border-dashed border-text/35 bg-surface-2 px-1 text-center
+                                                        text-[11px] font-medium leading-[1.2] text-text/55 lg:h-24 lg:w-24"
+                                                    role="img"
+                                                    aria-label={`Фото товара: ${line.productName}`}
+                                                >
+                                                    Фото<br />товара
+                                                </div>
+                                            )}
+                                        </div>
 
                                         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                            <Link href={`/product/${line.productSlug}`}>
-                                                <span className="text-[13.5px] text-text">
-                                                    {line.productName}
-                                                </span>
-                                            </Link>
+                                            <span className="text-[13.5px] text-text lg:text-[16px]">
+                                                {line.productName}
+                                            </span>
                                             <span className="text-[11.5px] text-text/55">
                                                 {line.variantLabel}
                                             </span>
@@ -165,7 +179,7 @@ export function CartView({ cart }: { cart: Cart | null }) {
                 </section>
 
                 {!isEmpty && (
-                    <>
+                    <aside className="flex flex-col gap-[14px] lg:sticky lg:top-[104px] lg:self-start">
                         {/* ── Промокод ──────────────────────────────────────── */}
                         <section className="panel p-4">
                             <p className="mb-3 text-[15px] font-medium text-text">Промокод</p>
@@ -243,23 +257,32 @@ export function CartView({ cart }: { cart: Cart | null }) {
                                 </div>
                             </div>
                         </section>
-                    </>
+                        <Link
+                            href={missing ? '/' : '/checkout'}
+                            className="btn-cta hidden items-center justify-center lg:flex"
+                        >
+                            {missing ? hint : 'Оформить заказ · ' + formatPrice(cart.subTotal)}
+                        </Link>
+                        <p className="hidden text-center text-[11.5px] leading-relaxed text-text/40 lg:block">
+                            Стоимость доставки рассчитаем после выбора адреса
+                        </p>
+                    </aside>
                 )}
             </div>
 
             {/* ── Липкий подвал ─────────────────────────────────────────────── */}
-            <div className="fixed bottom-16 z-30 w-full max-w-[480px] border-t border-divider bg-bg px-[18px] pb-[18px] pt-[14px]">
+            <div className="fixed bottom-16 z-30 w-full max-w-[412px] border-t border-divider bg-bg px-[18px] pb-[18px] pt-[14px] lg:hidden">
                 <Link
-                    href="/checkout"
+                    href={missing ? '/' : '/checkout'}
                     aria-disabled={isEmpty}
                     className={`btn-cta flex items-center justify-center ${isEmpty ? 'is-disabled' : ''}`}
                 >
-                    {isEmpty ? 'Оформить заказ' : `Оформить заказ · ${formatPrice(cart.subTotal)}`}
+                    {isEmpty ? 'Корзина пуста' : missing ? hint : `Оформить заказ · ${formatPrice(cart.subTotal)}`}
                 </Link>
             </div>
 
             {/* Компенсируем высоту липкого подвала. */}
-            <div className="h-[104px]" />
+            <div className="h-[104px] lg:hidden" />
         </>
     );
 }

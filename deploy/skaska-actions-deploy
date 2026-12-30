@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Install a reviewed copy outside the checkout as root. Do not source the repository.
+set -euo pipefail
+umask 077
+export PATH=/usr/local/bin:/usr/bin:/bin GIT_TERMINAL_PROMPT=0
+export GIT_SSH_COMMAND='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15'
+
+request=${SSH_ORIGINAL_COMMAND:-}
+if [[ "$request" == check ]]; then
+    echo SKASKA_SSH_OK
+    exit 0
+fi
+[[ "$request" =~ ^(plan|deploy)\ ([a-f0-9]{40})$ ]] || exit 64
+operation=${BASH_REMATCH[1]}
+target=${BASH_REMATCH[2]}
+
+stop() { echo "$1" >&2; exit 1; }
+[[ $(id -un) == deploy ]] || stop 'Expected deploy user'
+cd /opt/zamorozka
+exec 9>.git/skaska-release.lock
+flock -n 9 || stop 'Release already running'
+case "$(git remote get-url origin)" in
+    git@github.com:LexxLissker/skaska.git|https://github.com/LexxLissker/skaska.git) ;;
+    *) stop 'Unexpected repository' ;;
+esac
+branch=$(git symbolic-ref --short HEAD)
+case "$branch" in
+    main|codex/frontend-review) ;;
+    *) stop 'Unexpected server branch' ;;
+esac
+previous=$(git rev-parse HEAD)
+git diff --quiet HEAD -- || stop 'Tracked changes on server'
+[[ ! -f .git/MERGE_HEAD && ! -f .git/CHERRY_PICK_HEAD ]] || stop 'Incomplete git operation'
+[[ -r .env ]] || stop 'Missing production environment'
+git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main
+[[ "$target" == "$(git rev-parse origin/main)" ]] || stop 'Stale main commit'
+git merge-base --is-ancestor "$previous" "$target" || stop 'Not a fast-forward'
+if [[ "$branch" != main ]] && git show-ref --verify --quiet refs/heads/main; then
+    git merge-base --is-ancestor main "$target" || stop 'Local main has diverged'
+fi
+git diff --quiet -I '^# ' "$previous" "$target" -- docker-compose.prod.yml &&
+    git diff --quiet "$previous" "$target" -- deploy/Caddyfile apps/api/src/migrations ||
+    stop 'Compose, proxy or migration changes require manual review'
+
+compose() { docker compose -f docker-compose.prod.yml "$@"; }
+compose config --quiet
+running=$(compose ps --services --status running)
+for service in db api worker web caddy; do
+    grep -Fxq "$service" <<< "$running" || stop "Not running: $service"
+done
+echo "Server: $branch $previous; candidate: $target"
+if [[ "$operation" == plan ]]; then
+    echo "SKASKA_OK plan $target"
+    exit 0
+fi
+
+# Back up outside Docker's build context. Never delete old snapshots automatically.
+backup_root=/home/deploy/skaska-backups
+mkdir -p "$backup_root"
+backup=$(mktemp -d "$backup_root/$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX")
+echo "$previous" > "$backup/previous"
+echo "Snapshot: $backup"
+compose exec -T db sh -ec 'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
+compose exec -T db pg_restore --list < "$backup/database.dump" > /dev/null
+compose exec -T api tar -czf - -C /app/apps/api/static . > "$backup/static.tar.gz"
+tar -tzf "$backup/static.tar.gz" > /dev/null
+for service in api web; do
+    image=$(docker inspect --format '{{.Image}}' "$(compose ps -q "$service")")
+    docker image tag "$image" "zamorozka-$service:before-${backup##*/}"
+done
+
+# A server still on the original release branch is moved once, without rewriting it.
+[[ "$(git rev-parse HEAD)" == "$previous" ]] || stop 'Server changed during backup'
+git diff --quiet HEAD -- || stop 'Local changes during backup'
+if [[ "$branch" != main ]]; then
+    if git show-ref --verify --quiet refs/heads/main; then
+        git fetch --quiet --no-tags . refs/remotes/origin/main:refs/heads/main
+        git switch --no-overwrite-ignore main
+    else
+        git switch --no-overwrite-ignore -c main --track origin/main
+    fi
+else
+    git merge --ff-only --no-overwrite-ignore --quiet "$target"
+fi
+[[ "$(git rev-parse HEAD)" == "$target" ]] || stop 'Wrong checkout'
+git diff --quiet HEAD -- || stop 'Unexpected tracked changes'
+# Keep builds and any diagnostic details out of the public Actions log.
+compose build api web > "$backup/build.log" 2>&1 || stop 'Build failed; see server build.log'
+[[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" == "$target" ]] ||
+    stop 'main advanced during build; run again'
+compose up -d --no-build --no-deps --wait --wait-timeout 180 api worker web ||
+    stop 'Services did not stabilize; inspect the server and previous images'
+for path in /health /; do
+    code=$(curl -sS -o /dev/null --max-time 15 --write-out '%{http_code}' "https://skaskadoma.ru$path")
+    [[ "$code" == 200 ]] || stop "Unexpected response at $path"
+done
+echo "SKASKA_OK deploy $target"
