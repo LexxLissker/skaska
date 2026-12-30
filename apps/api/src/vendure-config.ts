@@ -1,5 +1,6 @@
 import {
     dummyPaymentHandler,
+    defaultOrderProcess,
     DefaultJobQueuePlugin,
     DefaultSchedulerPlugin,
     DefaultSearchPlugin,
@@ -20,6 +21,14 @@ const IS_DEV = process.env.APP_ENV === 'dev';
 const serverPort = +(process.env.PORT || 3000);
 
 export const config: VendureConfig = {
+    orderOptions: {
+        process: [defaultOrderProcess, {
+            onTransitionStart(_from, to, { order }) {
+                if (to === 'ArrangingPayment' && order.subTotalWithTax < 150000)
+                    return 'Минимальный заказ — 1 500 ₽ за продукты, без доставки.';
+            },
+        }],
+    },
     apiOptions: {
         port: serverPort,
         adminApiPath: 'admin-api',
@@ -101,7 +110,12 @@ export const config: VendureConfig = {
             route: 'admin',
             port: serverPort + 2,
             adminUiConfig: {
-                apiPort: serverPort,
+                // Админка открывается через тот же публичный адрес, что и витрина.
+                // Жёсткий порт 3000 заставлял браузер обходить Caddy и обращаться
+                // к закрытому внутреннему порту сервера напрямую.
+                apiHost: 'auto',
+                apiPort: 'auto',
+                adminApiPath: 'admin-api',
                 defaultLanguage: LanguageCode.ru,
                 availableLanguages: [LanguageCode.ru, LanguageCode.en],
             },

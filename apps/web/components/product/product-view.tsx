@@ -41,9 +41,12 @@ export function ProductView({
     const [upsellOpen, setUpsellOpen] = useState(false);
 
     const addButtonRef = useRef<HTMLButtonElement>(null);
+    const isAddon = product.categoryCode === 'gastrolavka';
+    const productGroups = isAddon ? [] : configurator.groups;
+    const productAddons = isAddon ? [] : configurator.addons;
 
     // Предлагаем первое подходящее дополнение — так в прототипе.
-    const upsellAddon = configurator.addons.find(a => a.productVariantId) ?? null;
+    const upsellAddon = productAddons.find(a => a.productVariantId) ?? null;
 
     const variant = product.variants.find(v => v.weight === weight) ?? product.variants[0];
     const hasWeights = product.variants.length > 1;
@@ -56,18 +59,18 @@ export function ProductView({
     // Цена — предпросмотр из того же справочника наценок, что и на сервере.
     // Окончательную всё равно считает Vendure при добавлении в заказ.
     const unitPrice = useMemo(() => {
-        const surcharge = configurator.groups.reduce((sum, group) => {
+        const surcharge = productGroups.reduce((sum, group) => {
             const choice = group.choices.find(c => c.id === options[group.code]);
             return sum + (choice?.delta ?? 0);
         }, 0);
         return (variant?.price ?? 0) + surcharge;
-    }, [configurator.groups, options, variant]);
+    }, [options, productGroups, variant]);
 
     // БЖУ на 100 г: базовое для категории плюс поправки выбранных опций.
     const bju = useMemo(() => {
         if (!configurator.baseBju) return null;
         const total = { ...configurator.baseBju };
-        for (const group of configurator.groups) {
+        for (const group of productGroups) {
             const choice = group.choices.find(c => c.id === options[group.code]);
             if (!choice) continue;
             total.protein += choice.bju.protein;
@@ -76,7 +79,7 @@ export function ProductView({
             total.kcal += choice.bju.kcal;
         }
         return total;
-    }, [configurator, options]);
+    }, [configurator.baseBju, options, productGroups]);
 
     // Состав собирается из выбранных опций: мука, начинка, жир, краситель.
     const composition = useMemo(() => {
@@ -99,15 +102,19 @@ export function ProductView({
         flyToCart(addButtonRef.current);
 
         startTransition(async () => {
-            const result = await addToCart(variant.id, quantity, options);
-            if (result.error) {
-                setError(result.error);
-                return;
+            try {
+                const result = await addToCart(variant.id, quantity, options);
+                if (result.error) {
+                    setError(result.error);
+                    return;
+                }
+                // После добавления товара шеф предлагает дополнение.
+                if (upsellAddon) setUpsellOpen(true);
+                setQuantity(1);
+                router.refresh();
+            } catch {
+                setError('Не удалось добавить товар. Попробуйте ещё раз.');
             }
-            // После добавления товара шеф предлагает дополнение.
-            if (upsellAddon) setUpsellOpen(true);
-            setQuantity(1);
-            router.refresh();
         });
     }
 
@@ -122,12 +129,18 @@ export function ProductView({
 
     return (
         <>
+            <div className="lg:mx-auto lg:grid lg:max-w-[1280px] lg:grid-cols-[minmax(0,1.05fr)_minmax(440px,.95fr)] lg:gap-8 lg:px-8 lg:py-8">
             {/* ── Фото 4:3 с названием поверх ───────────────────────────────── */}
-            <header className="relative aspect-[4/3] w-full">
+            <header className="relative aspect-[4/3] w-full lg:sticky lg:top-[104px] lg:aspect-[4/5]
+                lg:max-h-[calc(100vh-136px)] lg:self-start lg:overflow-hidden lg:rounded-[22px]
+                lg:border lg:border-divider">
                 <ImagePlaceholder
                     src={product.assetUrl}
+                    sizes="(min-width: 1024px) 600px, 100vw"
+                    preload
                     alt={product.name}
                     className="h-full w-full"
+                    placeholder="Фото товара"
                 />
 
                 <button
@@ -152,16 +165,23 @@ export function ProductView({
                     </svg>
                 </button>
 
-                <h1 className="absolute inset-x-[18px] bottom-[14px] m-0 text-[20px] font-medium text-[#eef6ff] text-pretty">
+                <h1 className="absolute inset-x-[18px] bottom-[14px] m-0 text-[20px] font-medium text-[#eef6ff] text-pretty lg:hidden">
                     {product.name}
                 </h1>
             </header>
 
-            <div className="px-4 pt-4">
+            <div className="lg:overflow-hidden lg:rounded-[22px] lg:border lg:border-divider lg:bg-surface/45 lg:pb-2">
+            <div className="px-[18px] pb-2 pt-[18px] lg:px-7 lg:pb-3 lg:pt-7">
+                <p className="mb-2 hidden text-[11px] font-medium uppercase tracking-[0.16em] text-accent lg:block">
+                    Ручная лепка · готовим без разморозки
+                </p>
+                <h1 className="mb-6 hidden font-heading text-[32px] font-medium leading-[1.12] text-text lg:block">
+                    {product.name}
+                </h1>
                 {/* ── Вес · количество · добавить ───────────────────────────── */}
-                <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="mb-3 flex min-w-0 items-center gap-1.5 lg:gap-3">
                     {hasWeights && (
-                        <div className="flex gap-2" role="radiogroup" aria-label="Вес">
+                        <div className="flex shrink-0 gap-1" role="radiogroup" aria-label="Вес">
                             {(['500', '1000'] as const).map(option => {
                                 const active = weight === option;
                                 return (
@@ -171,36 +191,36 @@ export function ProductView({
                                         role="radio"
                                         aria-checked={active}
                                         onClick={() => setWeight(option)}
-                                        className={`rounded-full border px-4 py-[7px] text-[13.5px]
-                                            font-medium transition-colors
+                                        className={`shrink-0 whitespace-nowrap rounded-full border px-2.5
+                                            py-[6px] text-[12px] font-medium transition-colors lg:px-4 lg:py-2 lg:text-[14px]
                                             ${
                                                 active
                                                     ? 'border-accent bg-[color-mix(in_srgb,var(--color-accent)_16%,transparent)] text-accent'
                                                     : 'border-divider bg-transparent text-[#a5b8de]'
                                             }`}
                                     >
-                                        {option} г
+                                        {product.slug.startsWith('menu-v2-') ? product.variants.find(v=>v.weight===option)?.name.split(', ').pop() : option+' г'}
                                     </button>
                                 );
                             })}
                         </div>
                     )}
 
-                    <div className="flex items-center gap-2 rounded-md border border-divider px-2 py-[5px]">
+                    <div className="flex shrink-0 items-center gap-1 rounded-md border border-divider px-1.5 py-[5px] lg:px-2 lg:py-2">
                         <button
                             type="button"
                             aria-label="Убрать один"
                             onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                            className="h-[22px] w-[22px] text-[16px] leading-none text-text"
+                            className="h-5 w-5 text-[15px] leading-none text-text"
                         >
                             −
                         </button>
-                        <span className="min-w-[14px] text-center text-[14px]">{quantity}</span>
+                        <span className="min-w-3 text-center text-[13px]">{quantity}</span>
                         <button
                             type="button"
                             aria-label="Добавить один"
                             onClick={() => setQuantity(q => q + 1)}
-                            className="h-[22px] w-[22px] text-[16px] leading-none text-text"
+                            className="h-5 w-5 text-[15px] leading-none text-text"
                         >
                             +
                         </button>
@@ -211,8 +231,9 @@ export function ProductView({
                         type="button"
                         onClick={handleAdd}
                         disabled={pending || !variant}
-                        className="btn btn-primary h-[34px] shrink-0 whitespace-nowrap px-[14px]
-                            text-[14px] disabled:is-disabled"
+                        className="btn btn-primary h-[34px] min-w-0 flex-1 overflow-hidden
+                            whitespace-nowrap px-2 text-[clamp(11px,3.2vw,13px)]
+                            font-semibold tabular-nums disabled:is-disabled lg:h-11 lg:text-[15px]"
                     >
                         {pending ? 'Добавляем…' : `+ ${formatAmount(unitPrice * quantity)} ₽`}
                     </button>
@@ -221,7 +242,7 @@ export function ProductView({
                 {error && <p className="mb-2 text-[12.5px] text-red-400">{error}</p>}
 
                 {/* ── Б/Ж/У ─────────────────────────────────────────────────── */}
-                {bju && (
+                {bju && !isAddon && !product.slug.startsWith('menu-v2-') && (
                     <p className="mb-[14px] text-[12px] text-text/60">
                         Б/Ж/У на 100 г: {Math.round(bju.protein)} / {Math.round(bju.fat)} /{' '}
                         {Math.round(bju.carbs)} г · {Math.round(bju.kcal)} ккал
@@ -230,7 +251,7 @@ export function ProductView({
             </div>
 
             {/* ── Группы опций ──────────────────────────────────────────────── */}
-            {configurator.groups.map(group => (
+            {productGroups.map(group => (
                 <OptionRow
                     key={group.code}
                     group={group}
@@ -242,11 +263,11 @@ export function ProductView({
             ))}
 
             {/* ── С чем подать ──────────────────────────────────────────────── */}
-            {configurator.addons.length > 0 && (
-                <section className="pb-2">
-                    <h2 className="px-4 pb-2 text-[15px] font-medium">С чем подать?</h2>
-                    <div className="noscroll flex gap-2 overflow-x-auto px-4 pb-1">
-                        {configurator.addons.map(addon => (
+            {productAddons.length > 0 && (
+                <section className="pb-2 lg:pb-4">
+                    <h2 className="px-[18px] pb-2 text-[15px] font-medium lg:px-7 lg:text-[16px]">С чем подать?</h2>
+                    <div className="noscroll flex gap-2 overflow-x-auto px-[18px] pb-1 lg:flex-wrap lg:px-7">
+                        {productAddons.map(addon => (
                             <AddonCard
                                 key={addon.id}
                                 addon={addon}
@@ -258,13 +279,13 @@ export function ProductView({
             )}
 
             {/* ── Описание и состав ─────────────────────────────────────────── */}
-            <section className="px-4 pb-10">
+            <section className="px-[18px] pb-10 lg:px-7 lg:pb-7">
                 <h2 className="mb-1.5 mt-[14px] text-[16px] font-medium text-text/70">Описание</h2>
                 <p className="m-0 text-[14px] leading-relaxed opacity-80 text-pretty">
-                    {DESCRIPTION}
+                    {product.slug.startsWith('menu-v2-') ? product.description + (product.categoryCode === 'khanum' ? ' Фасовка: 1 рулет, 600–800 г.' : '') : DESCRIPTION}
                 </p>
 
-                {composition && (
+                {!isAddon && composition && !product.slug.startsWith('menu-v2-') && (
                     <>
                         <h2 className="mb-1.5 mt-[14px] text-[16px] font-medium text-text/70">
                             Состав
@@ -273,6 +294,8 @@ export function ProductView({
                     </>
                 )}
             </section>
+            </div>
+            </div>
 
             {upsellOpen && upsellAddon && (
                 <UpsellSheet
@@ -307,7 +330,7 @@ function AddonCard({
     }
 
     return (
-        <article className="flex h-[98px] w-[120px] shrink-0 flex-col rounded-md bg-surface p-2.5">
+        <article className="flex h-[98px] w-[120px] shrink-0 flex-col rounded-md bg-surface p-2.5 lg:w-[136px] lg:border lg:border-divider">
             <p className="line-clamp-3 text-[11.5px] leading-[1.3] text-text">{addon.name}</p>
 
             <div className="mt-auto flex items-center justify-between gap-1">

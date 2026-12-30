@@ -1,4 +1,5 @@
 import { shopApi } from '../vendure';
+import { demoCart, isDemoStorefront } from '../demo-catalog';
 
 /** Всё, что касается заказа, читается всегда свежим — кэшировать корзину нельзя. */
 const NO_CACHE = { revalidate: false as const };
@@ -160,7 +161,7 @@ export function normalizeOrder(order: RawOrder | null): Cart | null {
             productName: line.productVariant.product.name,
             productSlug: line.productVariant.product.slug,
             variantName: line.productVariant.name,
-            weight: line.productVariant.sku.endsWith('-1000') ? '1 кг' : '0.5 кг',
+            weight: line.productVariant.sku.startsWith('menu-v2-') ? line.productVariant.name.split(', ').pop()! : line.productVariant.sku.endsWith('-1000') ? '1 кг' : '0.5 кг',
             assetUrl: line.featuredAsset?.preview ?? null,
             variantLabel: buildVariantLabel(line.customFields ?? {}),
             options: line.customFields ?? {},
@@ -178,8 +179,16 @@ const ACTIVE_ORDER_QUERY = /* GraphQL */ `
 `;
 
 export async function getCart(): Promise<Cart | null> {
-    const data = await shopApi<{ activeOrder: RawOrder | null }>(ACTIVE_ORDER_QUERY, {}, NO_CACHE);
-    return normalizeOrder(data.activeOrder);
+    if (isDemoStorefront) return demoCart;
+    // На этапе фронтенд-просмотра Shop API ещё не запущен. Пустая корзина
+    // позволяет открыть экран и проверить дизайн, не маскируя его ошибкой сети.
+    try {
+        const data = await shopApi<{ activeOrder: RawOrder | null }>(ACTIVE_ORDER_QUERY, {}, NO_CACHE);
+        return normalizeOrder(data.activeOrder);
+    } catch (error) {
+        if (isDemoStorefront) return demoCart;
+        throw error;
+    }
 }
 
 export { ORDER_FRAGMENT, NO_CACHE };
