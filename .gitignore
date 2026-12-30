@@ -2,6 +2,10 @@ node_modules/
 .env
 .env.local
 .env.*.local
+/backups/
+/deploy/backups/
+*.dump
+*.sql.gz
 
 # builds
 dist/

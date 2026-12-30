@@ -1,7 +1,7 @@
 # Продакшен на VPS. Образы собираются прямо на сервере — registry не нужен.
 # TLS-сертификаты Caddy получает и продлевает сам.
 #
-# Запуск с ноутбука: DEPLOY_HOST=deploy@СЕРВЕР ./deploy.sh
+# Публикация — вручную из main, см. deploy/README.md.
 services:
   db:
     image: postgres:16-alpine

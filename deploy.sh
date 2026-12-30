@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
-# Деплой. Запускать с ноутбука: DEPLOY_HOST=deploy@1.2.3.4 ./deploy.sh
+# Локальная альтернатива ручному запуску в GitHub Actions, без неявного git push.
 set -euo pipefail
-: "${DEPLOY_HOST:?укажи DEPLOY_HOST=пользователь@сервер}"
-
-git push
-ssh "$DEPLOY_HOST" 'set -e
-  cd /opt/zamorozka
-  git pull
-  docker compose -f docker-compose.prod.yml up -d --build
-  docker image prune -f'
-echo "готово"
+operation=${1:-plan}
+[[ "$operation" == plan || "$operation" == deploy ]] || exit 64
+: "${DEPLOY_HOST:?укажи DEPLOY_HOST=deploy@сервер}"
+: "${DEPLOY_IDENTITY:?укажи путь к ограниченному ключу для публикации}"
+[[ "$DEPLOY_HOST" =~ ^deploy@[A-Za-z0-9.-]+$ ]]
+[[ "$(git symbolic-ref --short HEAD)" == main ]] || { echo 'Нужна ветка main'; exit 1; }
+git diff --quiet HEAD -- || { echo 'Есть несохранённые изменения'; exit 1; }
+sha=$(git rev-parse HEAD)
+[[ "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" == "$sha" ]] ||
+    { echo 'Локальная версия не совпадает с main на GitHub'; exit 1; }
+ssh -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o ConnectTimeout=15 -i "$DEPLOY_IDENTITY" "$DEPLOY_HOST" "$operation $sha" |
+    tee /dev/stderr | grep -Fx "SKASKA_OK $operation $sha" >/dev/null
